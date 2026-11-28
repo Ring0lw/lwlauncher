@@ -207,6 +207,7 @@ impl App {
                 };
                 return (s.into(), MUTED, true);
             }
+            Job::Sober => return ("Updating Sober\u{2026}".into(), MUTED, true),
             _ => {}
         }
         if let Some((Tone(s, c), at)) = &self.tone {
@@ -219,6 +220,7 @@ impl App {
         match (&self.remote, cur) {
             (Some(Ok(st)), _) if !st.updated => (format!("{} isn't updated yet", self.Gname()), WARN, false),
             (Some(Ok(st)), Some(v)) if st.version != v => (format!("Update available \u{b7} v{v} \u{2192} v{}", st.version), WARN, false),
+            _ if self.sober.is_some() => ("Sober is outdated!".into(), WARN, false),
             (_, Some(v)) if self.Installed() => (format!("{} v{v} \u{b7} up to date", self.Gname()), MUTED, false),
             (Some(Ok(st)), None) => (format!("Not installed \u{b7} v{} available", st.version), MUTED, false),
             (Some(Err(_)), None) => ("Couldn't reach linusware.org".into(), ERR, false),
@@ -408,7 +410,11 @@ impl App {
                 "Install LinusWare"
             };
             let enabled = idle;
-            self.Button(g, Id::Update, ur, label, Btn::Primary, enabled, ba * s4, blive);
+            if self.sober.is_some() && flash.is_none() {
+                self.Button(g, Id::Sober, ur, "Update Sober", Btn::Primary, enabled, ba * s4, blive);
+            } else {
+                self.Button(g, Id::Update, ur, label, Btn::Primary, enabled, ba * s4, blive);
+            }
             if let Some(e) = flash {
                 let p = (e / 0.35).min(1.0);
                 let w = g.gfx.text.Measure(Font::Bold, 14.0, label);

@@ -6,6 +6,7 @@ use crate::LinusWare::launch;
 use crate::LinusWare::net::Status;
 use crate::LinusWare::remove;
 use crate::LinusWare::{Config, Paths};
+use crate::sober::{sober_behind, update_sober};
 use glutin::config::{ConfigTemplateBuilder, GlConfig};
 use glutin::context::{ContextApi, ContextAttributesBuilder, GlProfile, NotCurrentGlContext, PossiblyCurrentContext, Version};
 use glutin::display::{GetGlDisplay, GlDisplay};
@@ -83,6 +84,7 @@ pub enum Msg {
     Launch(launch::Event),
     Deleted(Result<remove::Report, String>),
     RootRm(bool, String),
+    Sober(Result<(), String>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -95,6 +97,7 @@ enum Id {
     External,
     Delete,
     Update,
+    Sober,
     TogAuto,
     TogClose,
     OpenFolder,
@@ -157,6 +160,7 @@ enum Job {
     Updating,
     Launching,
     Deleting,
+    Sober,
 }
 
 #[derive(Default)]
@@ -220,6 +224,7 @@ struct App {
     job: Job,
     progress: Arc<Progress>,
     remote: Option<Result<Status, String>>,
+    sober: Option<(String, String)>, // roblox sober has, roblox linusware wants
     tone: Option<(Tone, Instant)>,
     changelog: bool,
     done_flash: Option<Instant>,
@@ -294,6 +299,7 @@ pub fn Run(paths: Paths, mode: Mode) -> Result<i32, String> {
         job: Job::Idle,
         progress: Arc::new(Progress::default()),
         remote: None,
+        sober: None,
         tone: None,
         changelog: false,
         done_flash: None,
@@ -474,6 +480,22 @@ impl App {
         });
     }
 
+    fn check_sober(&mut self) {
+        self.sober = if self.game == Some(Game::Roblox) { sober_behind(&self.paths.home, &self.paths.Edition()) } else { None };
+    }
+
+    fn start_sober(&mut self) {
+        if self.Busy() {
+            return;
+        }
+        self.job = Job::Sober;
+        self.tone = None;
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            let _ = proxy.send_event(Msg::Sober(update_sober()));
+        });
+    }
+
     fn EnsureBridge(&mut self) -> bool {
         if self.bridge.is_some() {
             return true;
@@ -549,12 +571,14 @@ impl App {
         self.job = Job::Idle;
         self.intro = Instant::now();
         self.SetPanel(Panel::Main);
+        self.check_sober();
         self.StartCheck();
     }
 
     fn ToPick(&mut self) {
         self.game = None;
         self.remote = None;
+        self.sober = None;
         self.tone = None;
         self.job = Job::Idle;
         self.ask = None;
@@ -626,6 +650,7 @@ impl App {
             Id::Help => self.SetPanel(if matches!(self.panel, Panel::Help | Panel::Changelog) { Panel::Main } else { Panel::Help }),
             Id::External => self.StartLaunch(),
             Id::Update => self.StartUpdate(),
+            Id::Sober => self.start_sober(),
             Id::TogAuto => {
                 self.cfg.auto_update = !self.cfg.auto_update;
                 self.cfg.Save(&self.paths);
@@ -698,6 +723,7 @@ impl App {
                 if me.is_some() {
                     LinusWare::install::Restart(&self.paths);
                 }
+                self.check_sober();
                 match r {
                     Ok(o) => {
                         match &o {
@@ -784,6 +810,16 @@ impl App {
                     self.Note(e, ERR);
                 }
             },
+            Msg::Sober(r) => {
+                self.job = Job::Idle;
+                match r {
+                    Ok(()) => {
+                        self.sober = None;
+                        self.Note("Sober updated", OK);
+                    }
+                    Err(e) => self.Note(e, ERR),
+                }
+            }
             Msg::RootRm(ok, tail) => {
                 self.ask = None;
                 if ok {

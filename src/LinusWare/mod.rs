@@ -7,6 +7,7 @@ mod launch;
 mod net;
 mod remove;
 
+use crate::sober::{SOBER_APP, sober_behind};
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
@@ -184,6 +185,9 @@ fn CliUpdate(paths: &Paths) -> bool {
         }
     } else {
         LinusWare::Log::Warn(&format!("{EDITION}: not installed, run with --install"));
+    }
+    if sober_behind(&paths.home, &paths.Edition()).is_some() {
+        LinusWare::Log::Warn(&format!("Sober is outdated. Run: flatpak update {SOBER_APP}"));
     }
     LinusWare::install::RefreshScripts(paths, |m| LinusWare::Log::Info(&m));
     match LinusWare::install::SelfUpdate(paths, &install::Progress::default()) {
