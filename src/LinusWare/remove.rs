@@ -2,8 +2,8 @@ use crate::LinusWare;
 use crate::LinusWare::Paths;
 use std::path::{Path, PathBuf};
 
-const ENTRIES: [&str; 9] = ["external", "cs2", "internal", "launcher.sh", "update.sh", ".scripts", "lwlauncher", "launcher.conf", ".lwlauncher.new"];
-const MARKERS: [&str; 6] = ["external/run.sh", "external/version.txt", "cs2/run.sh", "launcher.sh", "update.sh", "lwlauncher"];
+const ENTRIES: [&str; 10] = ["external", "cs2", "dbd", "internal", "launcher.sh", "update.sh", ".scripts", "lwlauncher", "launcher.conf", ".lwlauncher.new"];
+const MARKERS: [&str; 7] = ["external/run.sh", "external/version.txt", "cs2/run.sh", "dbd/run.sh", "launcher.sh", "update.sh", "lwlauncher"];
 
 pub struct Plan {
     pub install: PathBuf,
@@ -22,7 +22,7 @@ pub struct Report {
     pub failed: Vec<PathBuf>,
 }
 
-pub fn MakePlan(paths: &Paths) -> Result<Plan, String> {
+pub fn make_plan(paths: &Paths) -> Result<Plan, String> {
     let dir = paths.install.canonicalize().map_err(|_| "LinusWare is not installed".to_string())?;
     let home = paths.home.canonicalize().unwrap_or_else(|_| paths.home.clone());
     if dir == Path::new("/") || dir == home || !dir.is_dir() {
@@ -47,6 +47,10 @@ pub fn MakePlan(paths: &Paths) -> Result<Plan, String> {
     let icon = paths.IconFile();
     if icon.exists() {
         extra.push(icon);
+    }
+    let layer = paths.DataHome().join("vulkan/implicit_layer.d/linusware_dbd.json");
+    if std::fs::read_to_string(&layer).is_ok_and(|s| s.contains(&dir.join("dbd").display().to_string())) {
+        extra.push(layer);
     }
     Ok(Plan { install: dir, entries, extra })
 }

@@ -13,6 +13,7 @@ const COVER_W: usize = 424;
 const COVER_H: usize = 636;
 const COVER_ROBLOX: &[u8] = include_bytes!("../../assets/cover_roblox.rgba");
 const COVER_CS2: &[u8] = include_bytes!("../../assets/cover_cs2.rgba");
+const COVER_DBD: &[u8] = include_bytes!("../../assets/cover_dbd.rgba");
 const ATLAS: usize = 1024;
 
 // COLOR
@@ -351,7 +352,7 @@ pub struct Gfx {
     vbo: glow::Buffer,
     atlas: glow::Texture,
     logo: glow::Texture,
-    cover: [glow::Texture; 2],
+    cover: [glow::Texture; 3],
     fx: glow::Texture,
     pub fx_size: (usize, usize),
     pub text: Text,
@@ -396,7 +397,7 @@ unsafe fn Texture(gl: &glow::Context, filter: u32) -> glow::Texture {
 }
 
 impl Gfx {
-    pub fn New(gl: glow::Context, gles: bool, scale: f32) -> Result<Gfx, String> {
+    pub fn new(gl: glow::Context, gles: bool, scale: f32) -> Result<Gfx, String> {
         let header = if gles { "#version 300 es\nprecision highp float;\nprecision highp int;\n" } else { "#version 330 core\n" };
         unsafe {
             let bg = LinusWare::gfx::Compile(&gl, header, FULLSCREEN_VS, include_str!("shaders/bg.frag"))?;
@@ -419,7 +420,7 @@ impl Gfx {
             let n = LOGO_SIZE as i32;
             gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA8 as i32, n, n, 0, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(&px)));
             gl.generate_mipmap(glow::TEXTURE_2D);
-            let cover = [COVER_ROBLOX, COVER_CS2].map(|data| {
+            let cover = [COVER_ROBLOX, COVER_CS2, COVER_DBD].map(|data| {
                 let t = LinusWare::gfx::Texture(&gl, glow::LINEAR_MIPMAP_LINEAR);
                 gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA8 as i32, COVER_W as i32, COVER_H as i32, 0, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(data)));
                 gl.generate_mipmap(glow::TEXTURE_2D);
@@ -427,7 +428,7 @@ impl Gfx {
             });
             let fx = LinusWare::gfx::Texture(&gl, glow::LINEAR);
             gl.use_program(Some(ui));
-            for (name, unit) in [("u_atlas", 0), ("u_image", 1), ("u_fx", 2), ("u_cover0", 3), ("u_cover1", 4)] {
+            for (name, unit) in [("u_atlas", 0), ("u_image", 1), ("u_fx", 2), ("u_cover0", 3), ("u_cover1", 4), ("u_cover2", 5)] {
                 gl.uniform_1_i32(gl.get_uniform_location(ui, name).as_ref(), unit);
             }
             Ok(Gfx { gl, bg, ui, vao, vbo, atlas, logo, cover, fx, fx_size: (1, 1), text: LinusWare::gfx::Text::New(scale), insts: Vec::with_capacity(256), ox: 0.0, oy: 0.0, clip: None })
@@ -575,7 +576,7 @@ impl Gfx {
         w
     }
 
-    pub fn Render(&mut self, w: u32, h: u32, time: f32, mouse: (f32, f32), motion: f32, logo: [f32; 4]) {
+    pub fn render_frame(&mut self, w: u32, h: u32, time: f32, mouse: (f32, f32), motion: f32, logo: [f32; 4]) {
         let gl = &self.gl;
         let s = self.text.scale;
         unsafe {
@@ -614,6 +615,8 @@ impl Gfx {
             gl.bind_texture(glow::TEXTURE_2D, Some(self.cover[0]));
             gl.active_texture(glow::TEXTURE4);
             gl.bind_texture(glow::TEXTURE_2D, Some(self.cover[1]));
+            gl.active_texture(glow::TEXTURE5);
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.cover[2]));
             gl.active_texture(glow::TEXTURE0);
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.vbo));
             let bytes = std::slice::from_raw_parts(self.insts.as_ptr() as *const u8, self.insts.len() * std::mem::size_of::<Inst>());

@@ -166,13 +166,28 @@ fn NoAgent(code: i32, tail: &str) -> bool {
 pub const CANCELLED: i32 = 126;
 
 // EXTERNAL
-pub fn Start(paths: &Paths, bridge: &Bridge, mut send: impl FnMut(Event) + Send + 'static) -> std::io::Result<()> {
+fn spawn_plain(dir: &Path, cmd: &[OsString], log: &Path) -> std::io::Result<Child> {
+    let out = std::fs::File::create(log)?;
+    let err = out.try_clone()?;
+    let mut c = Command::new(&cmd[0]);
+    c.args(&cmd[1..]).current_dir(dir);
+    c.stdin(Stdio::null()).stdout(out).stderr(err);
+    unsafe {
+        c.pre_exec(|| {
+            setsid();
+            Ok(())
+        });
+    }
+    c.spawn()
+}
+
+pub fn start_edition(paths: &Paths, bridge: &Bridge, root: bool, mut send: impl FnMut(Event) + Send + 'static) -> std::io::Result<()> {
     let log = LinusWare::launch::LogPath(paths);
     let dir = paths.Edition();
     let cmd = [dir.join("run.sh").into_os_string()];
     let ask = LinusWare::launch::Ask::New(paths, bridge);
-    let mut pk = LinusWare::launch::PkexecBin();
-    let mut child = LinusWare::launch::Elevate(pk.as_deref(), &ask, &dir, &cmd, &log)?;
+    let mut pk = if root { LinusWare::launch::PkexecBin() } else { None };
+    let mut child = if root { LinusWare::launch::Elevate(pk.as_deref(), &ask, &dir, &cmd, &log)? } else { spawn_plain(&dir, &cmd, &log)? };
     let paths = paths.clone();
     std::thread::spawn(move || {
         let mut started = Instant::now();
@@ -199,7 +214,7 @@ pub fn Start(paths: &Paths, bridge: &Bridge, mut send: impl FnMut(Event) + Send 
                     send(Event::Exited { code, tail: String::new() });
                     return;
                 }
-                if pk.is_none() && seen.is_none() && code != 0 && LinusWare::launch::Unsupported(&t) && started.elapsed() < Duration::from_secs(3) {
+                if root && pk.is_none() && seen.is_none() && code != 0 && LinusWare::launch::Unsupported(&t) && started.elapsed() < Duration::from_secs(3) {
                     match LinusWare::launch::InTerminal(&paths) {
                         Ok(()) => send(Event::Stable),
                         Err(_) => send(Event::Exited { code, tail: t }),

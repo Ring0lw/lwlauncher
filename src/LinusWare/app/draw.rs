@@ -274,26 +274,27 @@ impl App {
         Self::Park(g, (0.0, 0.0));
     }
 
-    fn DrawPick(&mut self, g: &mut Gl, alpha: f32, live: bool, it: f32) {
+    fn draw_pick(&mut self, g: &mut Gl, alpha: f32, live: bool, it: f32) {
         let stage = |d: f32| ((it - d) / 0.45).clamp(0.0, 1.0);
         let pop = |x: f32| 1.0 - (1.0 - x).powi(3);
 
         let sh = pop(stage(0.0));
-        g.gfx.Text(Font::Bold, 24.0, "Choose game", W * 0.5, 64.0 + (1.0 - sh) * 6.0, Align::Center, WHITE.A(alpha * sh));
+        g.gfx.Text(Font::Bold, 24.0, "Choose game", W * 0.5, 96.0 + (1.0 - sh) * 6.0, Align::Center, WHITE.A(alpha * sh));
 
-        let (cw, ch, gap) = (212.0, 318.0, 36.0);
-        let x0 = (W - cw * 2.0 - gap) * 0.5;
+        let (cw, ch, gap) = (168.0, 252.0, 22.0);
+        let count = Game::ALL.len() as f32;
+        let x0 = (W - cw * count - gap * (count - 1.0)) * 0.5;
         for (n, game) in Game::ALL.into_iter().enumerate() {
             let st = pop(stage(0.1 + n as f32 * 0.08));
             let a = alpha * st;
-            let id = game.Id();
+            let id = game.button_id();
             let (hov, press, ..) = self.St(id);
             let x = x0 + n as f32 * (cw + gap);
-            let y = 84.0 + (1.0 - st) * 12.0 - 4.0 * hov + 2.0 * press;
+            let y = 122.0 + (1.0 - st) * 12.0 - 4.0 * hov + 2.0 * press;
             if live && st > 0.9 {
                 self.Hit(id, [x, y, cw, ch], true);
             }
-            g.gfx.Cover(game.Slot(), x, y, cw, ch, 14.0, a);
+            g.gfx.Cover(game.cover_slot(), x, y, cw, ch, 14.0, a);
             g.gfx.Rect(x, y, cw, ch, BoxStyle {
                 border: Some((LinusWare::gfx::Rgba::Hex(0xffffff).A((0.08 + 0.22 * hov) * a), 1.0)),
                 radius: 14.0,
@@ -307,7 +308,7 @@ impl App {
         }
         let dy = (1.0 - alpha) * 10.0;
         match p {
-            Panel::Pick => self.DrawPick(g, alpha, live, it),
+            Panel::Pick => self.draw_pick(g, alpha, live, it),
             Panel::Main => self.DrawMain(g, alpha, live, t, motion, it),
             Panel::Settings => self.DrawSettings(g, alpha, live, dy),
             Panel::Help => self.DrawHelp(g, alpha, live, dy),

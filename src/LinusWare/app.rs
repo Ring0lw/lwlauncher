@@ -93,6 +93,7 @@ enum Id {
     Help,
     GameRoblox,
     GameCs2,
+    GameDbd,
     Back,
     External,
     Delete,
@@ -123,33 +124,41 @@ enum Panel {
 pub enum Game {
     Roblox,
     Cs2,
+    Dbd,
 }
 
 impl Game {
-    pub const ALL: [Game; 2] = [Game::Roblox, Game::Cs2];
-    pub fn Ed(self) -> &'static str {
+    pub const ALL: [Game; 3] = [Game::Roblox, Game::Cs2, Game::Dbd];
+    pub fn edition_dir(self) -> &'static str {
         match self {
             Game::Roblox => "external",
             Game::Cs2 => "cs2",
+            Game::Dbd => "dbd",
         }
     }
-    pub fn Name(self) -> &'static str {
+    pub fn game_name(self) -> &'static str {
         match self {
             Game::Roblox => "Roblox",
             Game::Cs2 => "CS2",
+            Game::Dbd => "Dead by Daylight",
         }
     }
-    pub fn Slot(self) -> usize {
+    pub fn cover_slot(self) -> usize {
         match self {
             Game::Roblox => 0,
             Game::Cs2 => 1,
+            Game::Dbd => 2,
         }
     }
-    fn Id(self) -> Id {
+    fn button_id(self) -> Id {
         match self {
             Game::Roblox => Id::GameRoblox,
             Game::Cs2 => Id::GameCs2,
+            Game::Dbd => Id::GameDbd,
         }
+    }
+    pub fn needs_root(self) -> bool {
+        !matches!(self, Game::Dbd)
     }
 }
 
@@ -378,7 +387,7 @@ impl App {
             glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s))
         };
         let scale = window.scale_factor() as f32;
-        let mut gfx = LinusWare::gfx::Gfx::New(glc, gles, scale)?;
+        let mut gfx = LinusWare::gfx::Gfx::new(glc, gles, scale)?;
         gfx.oy = -TOP;
         self.gl = Some(Gl { window, surface, ctx, gfx, title_glow: [0.0; 4], logo_glow: [0.0; 4], glow_pad: (0.0, 0.0) });
         self.BuildGlow();
@@ -515,7 +524,7 @@ impl App {
         }
     }
 
-    fn StartLaunch(&mut self) {
+    fn start_launch(&mut self) {
         if self.Busy() || !self.Installed() || !self.EnsureBridge() {
             return;
         }
@@ -523,7 +532,8 @@ impl App {
         self.ask_tries = 0;
         self.Note("Starting LinusWare\u{2026}", MUTED);
         let proxy = self.proxy.clone();
-        let r = LinusWare::launch::Start(&self.paths, self.bridge.as_ref().unwrap(), move |e| {
+        let root = self.game.is_none_or(|g| g.needs_root());
+        let r = LinusWare::launch::start_edition(&self.paths, self.bridge.as_ref().unwrap(), root, move |e| {
             let _ = proxy.send_event(Msg::Launch(e));
         });
         if let Err(e) = r {
@@ -536,7 +546,7 @@ impl App {
         if self.Busy() {
             return;
         }
-        let plan = match LinusWare::remove::MakePlan(&self.paths) {
+        let plan = match LinusWare::remove::make_plan(&self.paths) {
             Ok(p) => p,
             Err(e) => {
                 self.Note(e, WARN);
@@ -565,7 +575,7 @@ impl App {
 
     fn Pick(&mut self, game: Game) {
         self.game = Some(game);
-        self.paths.ed = game.Ed().to_string();
+        self.paths.ed = game.edition_dir().to_string();
         self.remote = None;
         self.tone = None;
         self.job = Job::Idle;
@@ -587,7 +597,7 @@ impl App {
     }
 
     pub(super) fn Gname(&self) -> &'static str {
-        self.game.map(|g| g.Name()).unwrap_or("LinusWare")
+        self.game.map(|g| g.game_name()).unwrap_or("LinusWare")
     }
 
     fn SetPanel(&mut self, p: Panel) {
@@ -645,10 +655,11 @@ impl App {
         match id {
             Id::GameRoblox => self.Pick(Game::Roblox),
             Id::GameCs2 => self.Pick(Game::Cs2),
+            Id::GameDbd => self.Pick(Game::Dbd),
             Id::Back => self.ToPick(),
             Id::Gear => self.SetPanel(if self.panel == Panel::Settings { Panel::Main } else { Panel::Settings }),
             Id::Help => self.SetPanel(if matches!(self.panel, Panel::Help | Panel::Changelog) { Panel::Main } else { Panel::Help }),
-            Id::External => self.StartLaunch(),
+            Id::External => self.start_launch(),
             Id::Update => self.StartUpdate(),
             Id::Sober => self.start_sober(),
             Id::TogAuto => {
@@ -691,7 +702,7 @@ impl App {
                 if asking {
                     self.SubmitPassword();
                 } else if self.panel == Panel::Main && self.Installed() && !self.Busy() {
-                    self.StartLaunch();
+                    self.start_launch();
                 }
             }
             Key::Named(NamedKey::Backspace) if asking => {
@@ -901,7 +912,7 @@ impl App {
         }
         let size = g.window.inner_size();
         let breath = 0.5 + 0.5 * (t * 1.3).sin() * motion;
-        g.gfx.Render(size.width, size.height, t, mouse, self.mouse_k, [300.0, 107.0 + OY - TOP, 0.0, 0.7 + 0.3 * breath]);
+        g.gfx.render_frame(size.width, size.height, t, mouse, self.mouse_k, [300.0, 107.0 + OY - TOP, 0.0, 0.7 + 0.3 * breath]);
         g.window.pre_present_notify();
         let _ = g.surface.swap_buffers(&g.ctx);
         if !self.shown {

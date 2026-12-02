@@ -218,7 +218,7 @@ fn CliInstall(paths: &Paths) -> bool {
 }
 
 fn CliUninstall(paths: &Paths) -> bool {
-    let plan = match LinusWare::remove::MakePlan(paths) {
+    let plan = match LinusWare::remove::make_plan(paths) {
         Ok(p) => p,
         Err(e) => {
             LinusWare::Log::Error(&e);
