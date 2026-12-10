@@ -52,6 +52,12 @@ pub fn make_plan(paths: &Paths) -> Result<Plan, String> {
     if std::fs::read_to_string(&layer).is_ok_and(|s| s.contains(&dir.join("dbd").display().to_string())) {
         extra.push(layer);
     }
+    for name in ["linusware_roblox.json", "linusware_roblox.cdylib"] {
+        let file = paths.DataHome().join("vulkan/implicit_layer.d").join(name);
+        if file.exists() {
+            extra.push(file);
+        }
+    }
     Ok(Plan { install: dir, entries, extra })
 }
 
